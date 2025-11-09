@@ -1,0 +1,234 @@
+# Safety-Track: Product Recall Tracking Smart Contract
+
+A Clarity smart contract for managing product recalls with manufacturer and regulatory oversight on the Stacks blockchain.
+
+## Overview
+Safety-Track is a decentralized product recall management system that enables manufacturers to report product recalls, regulatory bodies to oversee the process, and affected users to acknowledge and track their involvement. The contract ensures transparency and accountability in the product recall process.
+
+## Features
+- **Manufacturer Registration**: Companies can register as manufacturers on the platform
+- **Recall Creation**: Registered manufacturers can create product recalls with detailed information
+- **Regulatory Oversight**: Regulatory bodies can be appointed to oversee and manage recalls
+- **User Acknowledgment**: Affected users can acknowledge their involvement in a recall
+- **Product Return Tracking**: Manufacturers can track when products are returned
+- **Multi-level Severity Classification**: Recalls can be categorized by severity (critical, high, medium, low)
+- **Status Management**: Track recall status (active, investigating, resolved)
+
+## Contract Architecture
+
+### Constants
+- **Error Codes**:
+  - `err-owner-only (u100)`: Only contract owner can perform this action
+  - `err-not-found (u101)`: Resource not found
+  - `err-unauthorized (u102)`: Unauthorized access
+  - `err-already-exists (u103)`: Resource already exists
+  - `err-invalid-status (u104)`: Invalid status value
+  - `err-invalid-severity (u105)`: Invalid severity level
+  - `err-already-acknowledged (u106)`: User already acknowledged recall
+  - `err-invalid-input (u107)`: Invalid input data
+
+### Data Structures
+#### Recalls Map
+Stores recall information:
+- `product-id`: Product identifier (max 50 characters)
+- `manufacturer`: Principal address of manufacturer
+- `description`: Detailed description (max 500 characters)
+- `severity`: Severity level (critical/high/medium/low)
+- `affected-batches`: Batch numbers (max 200 characters)
+- `recall-date`: Block height when recall was created
+- `status`: Current status (active/investigating/resolved)
+- `reported-by`: Principal who reported the recall
+
+#### Manufacturers Map
+Stores manufacturer information:
+- `name`: Manufacturer name (max 100 characters)
+- `registered`: Registration status
+- `total-recalls`: Total number of recalls issued
+
+#### Affected Users Map
+Tracks user involvement in recalls:
+- `acknowledged`: Whether user acknowledged the recall
+- `acknowledgment-date`: Block height of acknowledgment
+- `product-returned`: Whether product was returned
+
+#### Regulatory Approvers Map
+Tracks authorized regulatory bodies by principal address.
+
+## Functions
+### Read-Only Functions
+
+#### `get-recall`
+```clarity
+(get-recall (recall-id uint))
+```
+Retrieves recall information by ID.
+
+#### `get-manufacturer`
+```clarity
+(get-manufacturer (manufacturer principal))
+```
+Retrieves manufacturer information.
+
+#### `get-user-acknowledgment`
+```clarity
+(get-user-acknowledgment (recall-id uint) (user principal))
+```
+Retrieves user's acknowledgment status for a recall.
+
+#### `is-regulatory-approver`
+```clarity
+(is-regulatory-approver (approver principal))
+```
+Checks if a principal is a regulatory approver.
+
+#### `get-current-recall-nonce`
+```clarity
+(get-current-recall-nonce)
+```
+Returns the current recall ID counter.
+
+#### `is-manufacturer-registered`
+```clarity
+(is-manufacturer-registered (manufacturer principal))
+```
+Checks if a manufacturer is registered.
+
+### Public Functions
+
+#### `register-manufacturer`
+```clarity
+(register-manufacturer (name (string-utf8 100)))
+```
+Registers a new manufacturer with the given name.
+
+**Requirements**:
+- Name must be 1-100 characters
+- Manufacturer must not already be registered
+
+#### `add-regulatory-approver`
+```clarity
+(add-regulatory-approver (approver principal))
+```
+Adds a regulatory approver (contract owner only).
+
+**Requirements**:
+- Caller must be contract owner
+- Approver cannot be the contract owner
+
+#### `remove-regulatory-approver`
+```clarity
+(remove-regulatory-approver (approver principal))
+```
+Removes a regulatory approver (contract owner only).
+
+**Requirements**:
+- Caller must be contract owner
+- Approver cannot be the contract owner
+
+#### `create-recall`
+```clarity
+(create-recall 
+    (product-id (string-ascii 50))
+    (description (string-utf8 500))
+    (severity (string-ascii 20))
+    (affected-batches (string-ascii 200)))
+```
+Creates a new product recall.
+
+**Requirements**:
+- Caller must be a registered manufacturer
+- Product ID: 1-50 characters
+- Description: 1-500 characters
+- Severity: must be "critical", "high", "medium", or "low"
+- Affected batches: 1-200 characters
+
+**Returns**: Recall ID (uint)
+
+#### `update-recall-status`
+```clarity
+(update-recall-status (recall-id uint) (new-status (string-ascii 20)))
+```
+Updates the status of an existing recall.
+
+**Requirements**:
+- Caller must be the manufacturer who created the recall OR a regulatory approver
+- Recall ID must be valid (> 0 and <= current nonce)
+- Status must be "active", "investigating", or "resolved"
+
+#### `acknowledge-recall`
+```clarity
+(acknowledge-recall (recall-id uint))
+```
+Allows a user to acknowledge they are affected by a recall.
+
+**Requirements**:
+- Recall must exist
+- Recall ID must be valid (> 0)
+- User must not have already acknowledged
+
+#### `mark-product-returned`
+```clarity
+(mark-product-returned (recall-id uint) (user principal))
+```
+Marks that an affected user has returned their product.
+
+**Requirements**:
+- Caller must be the manufacturer who created the recall
+- User must have previously acknowledged the recall
+- User cannot be the contract owner
+
+#### `report-recall-by-regulator`
+```clarity
+(report-recall-by-regulator
+    (manufacturer principal)
+    (product-id (string-ascii 50))
+    (description (string-utf8 500))
+    (severity (string-ascii 20))
+    (affected-batches (string-ascii 200)))
+```
+Allows a regulatory body to report a recall on behalf of a manufacturer.
+
+**Requirements**:
+- Caller must be a regulatory approver
+- Manufacturer must be registered
+- All input validations must pass (same as create-recall)
+- Manufacturer cannot be the contract owner
+
+## Usage Example
+
+### 1. Register as a Manufacturer
+```clarity
+(contract-call? .safety-track register-manufacturer u"Acme Corporation")
+```
+
+### 2. Create a Recall
+```clarity
+(contract-call? .safety-track create-recall 
+    "PROD-12345"
+    u"Defective battery causing overheating in certain units"
+    "high"
+    "BATCH-2024-001, BATCH-2024-002")
+```
+
+### 3. User Acknowledges Recall
+```clarity
+(contract-call? .safety-track acknowledge-recall u1)
+```
+
+### 4. Update Recall Status
+```clarity
+(contract-call? .safety-track update-recall-status u1 "resolved")
+```
+
+### 5. Mark Product as Returned
+```clarity
+(contract-call? .safety-track mark-product-returned u1 'ST1PQHQKV0RJXZFY1DGX8MNSNYVE3VGZJSRTPGZGM)
+```
+
+## Security Features
+
+- **Input Validation**: All user inputs are validated for length and format
+- **Access Control**: Role-based permissions (contract owner, manufacturers, regulatory approvers)
+- **Duplicate Prevention**: Prevents duplicate registrations and acknowledgments
+- **Principal Validation**: Ensures principals are valid and not contract owner where inappropriate
+- **Status Validation**: Only allows predefined status and severity values
